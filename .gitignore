@@ -1,0 +1,22 @@
+# Gradle / Android build output
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# Signing keys (never commit)
+debug.keystore
+*.jks
+*.keystore
+
+# Local release artifacts
+release/
+
+# Python / OS
+tools/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeepSeek 余额</string>
+    <string name="widget_name">DeepSeek 余额</string>
+    <string name="widget_description">一眼看到 DeepSeek 余额、今日与本月 Token 用量和消费</string>
+</resources>
