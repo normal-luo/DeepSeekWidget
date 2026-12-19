@@ -23,6 +23,10 @@ class SnapshotTest {
             monthCost = BigDecimal("1.70"),
             email = "user@example.com",
             daily = listOf(DailyUsage("2026-12-18", 350L, BigDecimal("0.12"))),
+            monthDaily = listOf(
+                DailyUsage("2026-12-01", 10L, BigDecimal("0.01")),
+                DailyUsage("2026-12-18", 350L, BigDecimal("0.12")),
+            ),
             models = listOf(ModelUsage("deepseek-chat", 525L, BigDecimal("0.46"), 3L)),
             updatedAt = 1766062800000L,
             lastAttemptAt = 1766062860000L,
@@ -32,6 +36,7 @@ class SnapshotTest {
         )
         val restored = WidgetSnapshot.fromJson(snapshot.toJson())
         assertEquals(snapshot, restored)
+        assertEquals(2, org.json.JSONObject(snapshot.toJson()).optInt("v"))
         assertEquals("CNY", restored.currency)
         assertEquals(BalanceSource.OFFICIAL, restored.balanceSource)
         assertEquals(RefreshErrorKind.PLATFORM_NETWORK, restored.errorKind)
@@ -56,6 +61,7 @@ class SnapshotTest {
         assertEquals(BalanceSource.NONE, restored.balanceSource)
         assertFalse(restored.hasAnyData)
         assertTrue(restored.daily.isEmpty())
+        assertTrue(restored.monthDaily.isEmpty())
         assertTrue(restored.models.isEmpty())
     }
 
@@ -86,6 +92,7 @@ class SnapshotTest {
             email = "user@example.com",
             currency = "USD",
             todayTokens = 10L,
+            monthDaily = listOf(DailyUsage("2026-12-18", 10L, BigDecimal.ZERO)),
             needsRelogin = true,
             errorKind = RefreshErrorKind.PLATFORM_AUTH,
             errorMessage = "expired",
@@ -100,6 +107,7 @@ class SnapshotTest {
         assertEquals(BalanceSource.NONE, cleared.balanceSource)
         assertEquals(0L, cleared.updatedAt)
         assertTrue(cleared.daily.isEmpty() && cleared.models.isEmpty())
+        assertTrue(cleared.monthDaily.isEmpty())
     }
 
     @Test

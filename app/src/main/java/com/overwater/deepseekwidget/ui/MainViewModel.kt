@@ -6,9 +6,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.overwater.deepseekwidget.core.Appearance
 import com.overwater.deepseekwidget.core.BackgroundMode
+import com.overwater.deepseekwidget.core.HomeCardStyle
 import com.overwater.deepseekwidget.core.WidgetSnapshot
 import com.overwater.deepseekwidget.data.CredentialStore
 import com.overwater.deepseekwidget.data.CustomImageStore
+import com.overwater.deepseekwidget.data.HomeImageStore
 import com.overwater.deepseekwidget.data.RefreshRepository
 import com.overwater.deepseekwidget.data.RefreshScheduler
 import com.overwater.deepseekwidget.data.SettingsStore
@@ -36,6 +38,9 @@ data class UiState(
     val appearance: Appearance = Appearance(),
     val customImageExists: Boolean = false,
     val customImageVersion: Int = 0,
+    val homeCardStyle: HomeCardStyle = HomeCardStyle(),
+    val homeImageExists: Boolean = false,
+    val homeImageVersion: Int = 0,
     val onboardingDismissed: Boolean = false,
     val refreshing: Boolean = false,
 ) {
@@ -77,6 +82,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appearance = settings.appearance,
             customImageExists = CustomImageStore.exists(app),
             customImageVersion = settings.customImageVersion,
+            homeCardStyle = settings.homeCardStyle,
+            homeImageExists = HomeImageStore.exists(app),
+            homeImageVersion = settings.homeImageVersion,
             onboardingDismissed = settings.onboardingDismissed,
             refreshing = refreshing,
         )
@@ -287,6 +295,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Saves a bitmap that was already cropped to the 2x2 (square) widget ratio. */
+    fun importCustomImageBytes(bytes: ByteArray, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                if (bytes.isEmpty() || !CustomImageStore.importBytes(app, bytes)) {
+                    false
+                } else {
+                    settings.appearance = settings.appearance.copy(backgroundMode = BackgroundMode.CUSTOM)
+                    true
+                }
+            }
+            refreshState()
+            if (ok) {
+                withContext(Dispatchers.IO) { runCatching { WidgetUpdate.updateAll(app) } }
+                postMessage("小组件图片已更新")
+            } else {
+                postMessage("保存图片失败，请重试")
+            }
+            withContext(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
     fun clearCustomImage() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { CustomImageStore.delete(app) }
@@ -296,6 +326,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshState()
             withContext(Dispatchers.IO) { runCatching { WidgetUpdate.updateAll(app) } }
             postMessage("已移除自定义图片")
+        }
+    }
+
+    // ---------- Home card ----------
+
+    fun updateHomeCardStyle(style: HomeCardStyle) {
+        val safe = style.safe()
+        settings.homeCardStyle = safe
+        _state.value = _state.value.copy(homeCardStyle = safe)
+    }
+
+    /** Saves an already-cropped picture for the home card and turns it on. */
+    fun importHomeImageBytes(bytes: ByteArray, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                if (bytes.isEmpty() || !HomeImageStore.importBytes(app, bytes)) {
+                    false
+                } else {
+                    settings.homeCardStyle = settings.homeCardStyle.copy(imageEnabled = true)
+                    true
+                }
+            }
+            refreshState()
+            if (ok) {
+                postMessage("主页卡片图片已更新")
+            } else {
+                postMessage("保存图片失败，请重试")
+            }
+            withContext(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
+    fun clearHomeImage() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                HomeImageStore.delete(app)
+                settings.homeCardStyle = settings.homeCardStyle.copy(imageEnabled = false)
+            }
+            refreshState()
+            postMessage("已移除主页卡片图片")
         }
     }
 

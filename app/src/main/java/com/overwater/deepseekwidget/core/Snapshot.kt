@@ -23,6 +23,7 @@ data class WidgetSnapshot(
     val monthCost: BigDecimal? = null,
     val email: String = "",
     val daily: List<DailyUsage> = emptyList(),
+    val monthDaily: List<DailyUsage> = emptyList(),
     val models: List<ModelUsage> = emptyList(),
     val updatedAt: Long = 0L,
     val lastAttemptAt: Long = 0L,
@@ -45,7 +46,7 @@ data class WidgetSnapshot(
 
     fun toJson(): String {
         val root = JSONObject()
-        root.put("v", 1)
+        root.put("v", 2)
         root.put("configured", configured)
         putNullable(root, "balance", balance?.toPlainString())
         root.put("currency", currency)
@@ -68,6 +69,16 @@ data class WidgetSnapshot(
             dailyArray.put(item)
         }
         root.put("daily", dailyArray)
+
+        val monthDailyArray = JSONArray()
+        monthDaily.forEach { day ->
+            val item = JSONObject()
+            item.put("date", day.date)
+            item.put("tokens", day.tokens)
+            item.put("cost", day.cost.toPlainString())
+            monthDailyArray.put(item)
+        }
+        root.put("monthDaily", monthDailyArray)
 
         val modelsArray = JSONArray()
         models.forEach { model ->
@@ -119,6 +130,18 @@ data class WidgetSnapshot(
                         )
                     )
                 }
+                val monthDailyArray = root.optJSONArray("monthDaily") ?: JSONArray()
+                val monthDaily = ArrayList<DailyUsage>()
+                for (i in 0 until monthDailyArray.length()) {
+                    val item = monthDailyArray.optJSONObject(i) ?: continue
+                    monthDaily.add(
+                        DailyUsage(
+                            date = item.optString("date", ""),
+                            tokens = jsonLongOrNull(item, "tokens") ?: 0L,
+                            cost = optDecimal(item, "cost") ?: BigDecimal.ZERO,
+                        )
+                    )
+                }
                 val modelsArray = root.optJSONArray("models") ?: JSONArray()
                 val models = ArrayList<ModelUsage>()
                 for (i in 0 until modelsArray.length()) {
@@ -146,6 +169,7 @@ data class WidgetSnapshot(
                     monthCost = optDecimal(root, "monthCost"),
                     email = root.optString("email", ""),
                     daily = daily,
+                    monthDaily = monthDaily,
                     models = models,
                     updatedAt = root.optLong("updatedAt", 0L),
                     lastAttemptAt = root.optLong("lastAttemptAt", 0L),

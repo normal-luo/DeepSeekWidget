@@ -62,7 +62,7 @@ fun AddWidgetScreen(onBack: () -> Unit) {
                         Text("把 DeepSeek 余额放到桌面", style = MaterialTheme.typography.titleMedium, color = AppColors.Ink)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "2×2 卡片，余额优先，同时显示今日/本月 Token 与消费、更新时间。",
+                            "2×2 固定卡片，余额优先；可在外观页切换“仅余额 / 月热力图 / 周热力图 / 周柱状图”，并调整字体颜色、文本框和每段文字的位置。",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppColors.Muted,
                             lineHeight = 19.sp,
@@ -107,8 +107,8 @@ fun AddWidgetScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 StepRow(1, "回到手机桌面，在空白处长按（或双指捏合）进入桌面编辑状态。")
                 StepRow(2, "点“小组件”或“窗口小工具”，在列表里找到“DeepSeek 余额”。")
-                StepRow(3, "长按小组件并拖到桌面 2×2 的位置（若桌面提示确认，点添加/完成即可）。")
-                StepRow(4, "要改背景颜色、透明度或图片，请打开应用里的“设置 → 小组件外观”，所有小组件共用同一套外观；长按小组件可调整大小。")
+                StepRow(3, "长按小组件并拖到桌面，放在 2×2 的位置（若桌面提示确认，点添加/完成即可）。")
+                StepRow(4, "要改背景颜色、透明度、图片、文字和图表内容，请打开应用里的“设置 → 小组件外观”，所有小组件共用同一套外观；小组件固定为 2×2。")
             }
 
             SectionCard {

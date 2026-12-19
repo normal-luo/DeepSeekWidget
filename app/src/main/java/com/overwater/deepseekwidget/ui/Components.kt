@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,10 +38,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,12 +50,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.overwater.deepseekwidget.R
 import com.overwater.deepseekwidget.core.Appearance
+import com.overwater.deepseekwidget.core.BadgeStyle
+import com.overwater.deepseekwidget.core.DailyUsage
+import com.overwater.deepseekwidget.core.HomeCardStyle
 import com.overwater.deepseekwidget.core.MascotMood
-import com.overwater.deepseekwidget.core.resolveTextPalette
-import com.overwater.deepseekwidget.data.CustomImageStore
-import com.overwater.deepseekwidget.widget.WidgetBackgroundRenderer
+import com.overwater.deepseekwidget.core.WidgetSection
+import com.overwater.deepseekwidget.core.WidgetSnapshot
+import com.overwater.deepseekwidget.core.WidgetStatus
+import com.overwater.deepseekwidget.core.WidgetStatusInfo
+import com.overwater.deepseekwidget.data.HomeImageStore
+import com.overwater.deepseekwidget.widget.WidgetRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 @DrawableRes
@@ -127,58 +137,78 @@ fun SoftTag(
 }
 
 /**
- * Preview used in the appearance editor and the widget configuration screen.
- * It renders the exact same bitmap as the home-screen widget (same renderer),
- * with sample texts overlaid in Compose.
+ * Live preview of the 2x2 widget. It calls the same [WidgetRenderer] as the
+ * launcher widget (with sample data), so fonts, boxes, charts and per-section
+ * offsets match the home screen. Pass [onSectionDrag] to drag the selected
+ * section; returned deltas are in the renderer's virtual dp units.
  */
 @Composable
 fun WidgetPreview(
     appearance: Appearance,
-    mood: MascotMood,
     customImageVersion: Int,
-    pendingImageBytes: ByteArray?,
     modifier: Modifier = Modifier,
     size: Dp = 184.dp,
+    highlight: WidgetSection? = null,
+    onSectionDrag: ((Float, Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val palette = resolveTextPalette(appearance)
-    val primary = Color(palette.primary)
-    val secondary = Color(palette.secondary)
-    val tertiary = Color(palette.tertiary)
-    val background by produceState<ImageBitmap?>(
+    val density = LocalDensity.current
+    val sizePx = with(density) { size.toPx() }
+    val now = remember { System.currentTimeMillis() }
+    val preview by produceState<ImageBitmap?>(
         initialValue = null,
         appearance,
-        mood,
         customImageVersion,
-        pendingImageBytes?.contentHashCode(),
-        size,
+        highlight,
+        sizePx,
     ) {
         value = withContext(Dispatchers.Default) {
-            val px = (size.value * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-            val pending = pendingImageBytes?.let { CustomImageStore.decodeSampledBytes(it, px) }
             try {
-                WidgetBackgroundRenderer.render(
+                val px = sizePx.roundToInt().coerceIn(1, 512)
+                WidgetRenderer.render(
                     context = context,
                     appearance = appearance,
-                    mood = mood,
+                    snapshot = samplePreviewSnapshot(now),
+                    hasCredentials = true,
+                    hasPlatformCredential = true,
+                    statusInfo = WidgetStatusInfo(
+                        status = WidgetStatus.NORMAL,
+                        badgeText = "",
+                        badgeStyle = BadgeStyle.NONE,
+                        mascotMood = MascotMood.HAPPY,
+                        showRefresh = true,
+                    ),
                     widthPx = px,
                     heightPx = px,
-                    customImage = pending,
+                    nowMillis = now,
+                    refreshingSince = 0L,
+                    highlight = highlight,
                 ).asImageBitmap()
             } catch (_: Throwable) {
                 null
-            } finally {
-                pending?.recycle()
             }
         }
+    }
+
+    val dragModifier = if (onSectionDrag != null && sizePx > 0f) {
+        val scale = sizePx / WidgetRenderer.REFERENCE_DP
+        Modifier.pointerInput(onSectionDrag, scale) {
+            detectDragGestures { change, dragAmount ->
+                change.consume()
+                onSectionDrag(dragAmount.x / scale, dragAmount.y / scale)
+            }
+        }
+    } else {
+        Modifier
     }
 
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(22.dp)),
+            .clip(RoundedCornerShape(22.dp))
+            .then(dragModifier),
     ) {
-        background?.let {
+        preview?.let {
             Image(
                 bitmap = it,
                 contentDescription = "小组件外观预览",
@@ -186,77 +216,88 @@ fun WidgetPreview(
                 contentScale = ContentScale.FillBounds,
             )
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, top = 9.dp, end = 10.dp, bottom = 7.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "DeepSeek · 余额",
-                    color = secondary,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                SoftTag(text = "预览", background = AppColors.Ice)
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "¥ 12.34",
-                color = primary,
-                fontSize = 28.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Text(
-                text = "今日 1.2万 tokens · ¥1.20",
-                color = secondary,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "本月 8.6万 tokens · ¥7.80",
-                color = secondary,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "刚刚更新",
-                    color = tertiary,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("↻", color = secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
+}
+
+private fun samplePreviewSnapshot(now: Long): WidgetSnapshot {
+    val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+    val weekTokens = listOf(42000L, 18000L, 96000L, 54000L, 30000L, 88000L, 120000L)
+    val daily = weekTokens.mapIndexed { index, tokens ->
+        val date = today.minusDays((weekTokens.lastIndex - index).toLong())
+        DailyUsage(date.toString(), tokens, BigDecimal(tokens).movePointLeft(5))
+    }
+    val monthDaily = (1..today.dayOfMonth).map { day ->
+        val tokens = if (day == today.dayOfMonth) 120000L else 24000L + ((day * 7919L) % 46000L)
+        DailyUsage(today.withDayOfMonth(day).toString(), tokens, BigDecimal(tokens).movePointLeft(5))
+    }
+    return WidgetSnapshot(
+        configured = true,
+        balance = BigDecimal("12.34"),
+        currency = "CNY",
+        granted = BigDecimal("0.00"),
+        toppedUp = BigDecimal("12.34"),
+        todayTokens = 120000L,
+        todayCost = BigDecimal("1.20"),
+        monthTokens = 860000L,
+        monthCost = BigDecimal("7.80"),
+        email = "",
+        daily = daily,
+        monthDaily = monthDaily,
+        updatedAt = now - 120_000L,
+        lastAttemptAt = now - 120_000L,
+    )
 }
 
 @Composable
 fun HeroGradient(): Brush = Brush.linearGradient(
     colors = listOf(Color(0xFF4D6BFE), Color(0xFF3448D8), Color(0xFF1E2F8F)),
 )
+
+/**
+ * Background for the home-screen balance card (and its live preview): a solid
+ * colour plus an optional user picture. No mascot is drawn here.
+ */
+@Composable
+fun HomeCardBackground(
+    style: HomeCardStyle,
+    imageVersion: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val image by produceState<ImageBitmap?>(
+        initialValue = null,
+        style.imageEnabled,
+        imageVersion,
+    ) {
+        value = if (!style.imageEnabled) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                HomeImageStore.loadBitmap(context, HomeImageStore.MAX_DIMENSION)?.asImageBitmap()
+            }
+        }
+    }
+    Box(modifier = modifier.background(Color(style.bgColorArgb))) {
+        val bitmap = image
+        if (style.imageEnabled && bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val factor = style.imageScalePercent / 100f
+                        scaleX = factor
+                        scaleY = factor
+                        translationX = style.imageOffsetXPercent / 100f * size.width * 0.5f
+                        translationY = style.imageOffsetYPercent / 100f * size.height * 0.5f
+                        alpha = style.imageAlpha / 100f
+                    },
+            )
+        }
+    }
+}
 
 @Composable
 fun VerticalSpacer(height: Dp) {

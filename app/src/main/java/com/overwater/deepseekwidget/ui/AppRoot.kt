@@ -28,7 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 private enum class AppScreen {
-    ONBOARDING, HOME, SETTINGS, APPEARANCE, CONNECT, ADD_WIDGET
+    ONBOARDING, HOME, SETTINGS, APPEARANCE, CONNECT, ADD_WIDGET, HOME_CUSTOMIZE
 }
 
 @Composable
@@ -83,7 +83,7 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
                 viewModel.dismissOnboarding()
                 goHome()
             }
-            AppScreen.SETTINGS -> goHome()
+            AppScreen.SETTINGS, AppScreen.HOME_CUSTOMIZE -> goHome()
             AppScreen.APPEARANCE, AppScreen.ADD_WIDGET -> {
                 val target = runCatching { AppScreen.valueOf(subReturnName) }.getOrDefault(AppScreen.HOME)
                 screenName = when (target) {
@@ -131,6 +131,20 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
                         subReturnName = AppScreen.HOME.name
                         screenName = AppScreen.APPEARANCE.name
                     },
+                    onCustomizeHome = { screenName = AppScreen.HOME_CUSTOMIZE.name },
+                    onCustomizeWidget = {
+                        subReturnName = AppScreen.HOME.name
+                        screenName = AppScreen.APPEARANCE.name
+                    },
+                )
+
+                AppScreen.HOME_CUSTOMIZE -> HomeCustomizeScreen(
+                    state = state,
+                    onBack = goHome,
+                    onUpdate = viewModel::updateHomeCardStyle,
+                    onImportImageBytes = { bytes -> viewModel.importHomeImageBytes(bytes) },
+                    onClearImage = viewModel::clearHomeImage,
+                    onMessage = viewModel::showMessage,
                 )
 
                 AppScreen.SETTINGS -> SettingsScreen(
@@ -156,8 +170,9 @@ fun AppRoot(viewModel: MainViewModel = viewModel()) {
                             .getOrDefault(AppScreen.HOME).name
                     },
                     onUpdateAppearance = viewModel::updateAppearance,
-                    onImportImage = { uri -> viewModel.importCustomImage(uri) },
+                    onImportImageBytes = { bytes -> viewModel.importCustomImageBytes(bytes) },
                     onClearCustomImage = viewModel::clearCustomImage,
+                    onMessage = viewModel::showMessage,
                 )
 
                 AppScreen.CONNECT -> ConnectScreen(

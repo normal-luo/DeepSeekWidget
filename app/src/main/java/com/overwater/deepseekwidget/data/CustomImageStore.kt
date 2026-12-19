@@ -87,6 +87,17 @@ object CustomImageStore {
         }
     }
 
+    /** Re-encodes a cropped bitmap as JPEG bytes; callers own and recycle the bitmap. */
+    fun compressBitmap(bitmap: Bitmap, quality: Int = JPEG_QUALITY): ByteArray? {
+        return try {
+            val output = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) return null
+            output.toByteArray().takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun decodeUri(context: Context, uri: Uri): Bitmap? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)

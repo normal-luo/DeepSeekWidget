@@ -3,27 +3,25 @@ package com.overwater.deepseekwidget.widget
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.overwater.deepseekwidget.MainActivity
 import com.overwater.deepseekwidget.R
 import com.overwater.deepseekwidget.core.Appearance
-import com.overwater.deepseekwidget.core.BadgeStyle
 import com.overwater.deepseekwidget.core.WidgetSnapshot
-import com.overwater.deepseekwidget.core.WidgetStatus
 import com.overwater.deepseekwidget.core.WidgetStatusInfo
-import com.overwater.deepseekwidget.core.formatMoney
-import com.overwater.deepseekwidget.core.formatRelativeTime
-import com.overwater.deepseekwidget.core.formatTokens
-import com.overwater.deepseekwidget.core.resolveTextPalette
-import java.time.ZoneId
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
-/** Builds the RemoteViews for one widget instance. */
+/**
+ * Builds the RemoteViews for one widget instance. Only FrameLayout + ImageView
+ * are inflated by the launcher (both are in the RemoteViews whitelist); all
+ * text, charts and styling live in the bitmap produced by [WidgetRenderer].
+ */
 object WidgetViewRenderer {
-    private const val HEADER_TEXT = "DeepSeek · 余额"
-    private const val BADGE_TEXT_COLOR = 0xFF16211E.toInt()
-
     fun build(
         context: Context,
         snapshot: WidgetSnapshot,
@@ -33,114 +31,57 @@ object WidgetViewRenderer {
         statusInfo: WidgetStatusInfo,
         widthPx: Int,
         heightPx: Int,
-        hasEnoughHeightForMonthRow: Boolean,
+        widthDp: Float,
+        heightDp: Float,
+        density: Float,
         appWidgetId: Int,
         nowMillis: Long,
         refreshingSince: Long,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_deepseek)
-        val palette = resolveTextPalette(appearance)
-        val background = WidgetBackgroundRenderer.render(
+        val sideDp = min(widthDp, heightDp)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Size the inner card as an exact square in dp and center it inside
+            // the (possibly rectangular) launcher cell. Without this, changing
+            // launcher cell aspect ratios stretch the bitmap.
+            views.setViewLayoutWidth(R.id.widget_card, sideDp, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_card, sideDp, TypedValue.COMPLEX_UNIT_DIP)
+        }
+        val bitmap = WidgetRenderer.render(
             context = context,
             appearance = appearance,
-            mood = statusInfo.mascotMood,
+            snapshot = snapshot,
+            hasCredentials = hasCredentials,
+            hasPlatformCredential = hasPlatformCredential,
+            statusInfo = statusInfo,
             widthPx = widthPx,
             heightPx = heightPx,
+            nowMillis = nowMillis,
+            refreshingSince = refreshingSince,
         )
-        views.setImageViewBitmap(R.id.widget_bg, background)
+        views.setImageViewBitmap(R.id.widget_canvas, bitmap)
 
-        val notConfigured = statusInfo.status == WidgetStatus.NOT_CONFIGURED
-        val currency = snapshot.currency.ifBlank { "CNY" }
-        views.setTextViewText(R.id.widget_header, HEADER_TEXT)
-        views.setTextColor(R.id.widget_header, palette.secondary)
-
-        // Leave room at the right of the footer so the refresh button never covers the mascot.
-        views.setViewPadding(
-            R.id.widget_footer, 0, 0,
-            WidgetBackgroundRenderer.footerReservePx(widthPx, heightPx), 0,
-        )
-
-        val balanceText = when {
-            !hasCredentials || notConfigured -> "—"
-            snapshot.balance != null -> formatMoney(snapshot.balance, currency)
-            else -> "—"
-        }
-        views.setTextViewText(R.id.widget_balance, balanceText)
-        views.setTextColor(R.id.widget_balance, palette.primary)
-        // autoSizeTextType is not RemoteViews-safe on all launchers; size it here instead.
-        val balanceSizeSp = when {
-            balanceText.length <= 7 -> 29f
-            balanceText.length <= 10 -> 23f
-            else -> 19f
-        }
-        views.setTextViewTextSize(R.id.widget_balance, TypedValue.COMPLEX_UNIT_SP, balanceSizeSp)
-
-        val todayText = when {
-            notConfigured -> "今日 —"
-            snapshot.todayTokens != null && snapshot.todayCost != null ->
-                "今日 ${formatTokens(snapshot.todayTokens)} tokens · ${formatMoney(snapshot.todayCost, currency)}"
-            !hasPlatformCredential -> "今日 — · 需登录平台"
-            else -> "今日 —"
-        }
-        views.setTextViewText(R.id.widget_today, todayText)
-        views.setTextColor(R.id.widget_today, palette.secondary)
-
-        val showMonth = hasPlatformCredential && hasEnoughHeightForMonthRow
-        if (showMonth) {
-            val monthText = if (snapshot.monthTokens != null && snapshot.monthCost != null) {
-                "本月 ${formatTokens(snapshot.monthTokens)} tokens · ${formatMoney(snapshot.monthCost, currency)}"
-            } else {
-                "本月 —"
-            }
-            views.setViewVisibility(R.id.widget_month, View.VISIBLE)
-            views.setTextViewText(R.id.widget_month, monthText)
-            views.setTextColor(R.id.widget_month, palette.secondary)
-        } else {
-            views.setViewVisibility(R.id.widget_month, View.GONE)
-        }
-
-        val updatedText = when {
-            notConfigured -> "点按打开应用完成配置"
-            statusInfo.status == WidgetStatus.NEEDS_RELOGIN -> "登录已过期，点按重新登录"
-            else -> formatRelativeTime(
-                updatedAt = snapshot.updatedAt,
-                now = nowMillis,
-                refreshingSince = refreshingSince,
-                zone = ZoneId.systemDefault(),
-            )
-        }
-        views.setTextViewText(R.id.widget_updated, updatedText)
-        views.setTextColor(R.id.widget_updated, palette.tertiary)
-
-        // Status badge
-        if (statusInfo.badgeStyle == BadgeStyle.NONE || statusInfo.badgeText.isBlank()) {
-            views.setViewVisibility(R.id.widget_badge, View.GONE)
-        } else {
-            views.setViewVisibility(R.id.widget_badge, View.VISIBLE)
-            views.setTextViewText(R.id.widget_badge, statusInfo.badgeText)
-            views.setTextColor(R.id.widget_badge, BADGE_TEXT_COLOR)
-            views.setInt(R.id.widget_badge, "setBackgroundResource", badgeDrawable(statusInfo.badgeStyle))
-        }
-
-        // Refresh button
         if (statusInfo.showRefresh) {
+            views.setViewVisibility(R.id.widget_refresh_layer, View.VISIBLE)
             views.setViewVisibility(R.id.widget_refresh, View.VISIBLE)
-            views.setTextColor(R.id.widget_refresh, palette.secondary)
+            val (fx, fy) = WidgetRenderer.refreshCenterFraction(widthPx, heightPx)
+            // The refresh layer lives inside the square card, so compute its
+            // padding against the card side rather than the launcher cell.
+            val cardSidePx = max(1f, sideDp * density)
+            val hitHalf = 22f * density
+            val maxOffset = max(0, (cardSidePx - hitHalf * 2f).roundToInt())
+            val cx = fx * cardSidePx
+            val cy = fy * cardSidePx
+            val left = (cx - hitHalf).roundToInt().coerceIn(0, maxOffset)
+            val top = (cy - hitHalf).roundToInt().coerceIn(0, maxOffset)
+            views.setViewPadding(R.id.widget_refresh_layer, left, top, 0, 0)
             views.setOnClickPendingIntent(R.id.widget_refresh, refreshPendingIntent(context, appWidgetId))
         } else {
-            views.setViewVisibility(R.id.widget_refresh, View.GONE)
+            views.setViewVisibility(R.id.widget_refresh_layer, View.GONE)
         }
 
         views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent(context, appWidgetId))
         return views
-    }
-
-    private fun badgeDrawable(style: BadgeStyle): Int = when (style) {
-        BadgeStyle.NONE -> R.drawable.bg_badge_neutral
-        BadgeStyle.NEUTRAL -> R.drawable.bg_badge_neutral
-        BadgeStyle.WARN -> R.drawable.bg_badge_warn
-        BadgeStyle.STALE -> R.drawable.bg_badge_stale
-        BadgeStyle.DANGER -> R.drawable.bg_badge_danger
     }
 
     private fun openAppPendingIntent(context: Context, appWidgetId: Int): PendingIntent {

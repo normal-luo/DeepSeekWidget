@@ -72,6 +72,7 @@ class RefreshRepository private constructor(context: Context) {
                 monthTokens = null,
                 monthCost = null,
                 daily = emptyList(),
+                monthDaily = emptyList(),
                 models = emptyList(),
                 email = "",
                 tokenEstimation = null,
@@ -109,6 +110,7 @@ class RefreshRepository private constructor(context: Context) {
                         monthTokens = usage.monthTokens,
                         monthCost = usage.monthCost,
                         daily = usage.daily,
+                        monthDaily = usage.monthDaily,
                         models = usage.models,
                         tokenEstimation = summary.tokenEstimation,
                     )

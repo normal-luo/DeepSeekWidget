@@ -598,19 +598,19 @@ private fun PersonalizationCard(onAppearance: () -> Unit, onAddWidget: () -> Uni
         SettingsActionRow(
             icon = Icons.Filled.Palette,
             title = "小组件外观",
-            subtitle = "背景颜色、不透明度、鲸鱼娘或自选图片",
+            subtitle = "背景/图片、文字颜色与逐段样式、文本框、内容与图表",
             onClick = onAppearance,
         )
         Spacer(Modifier.height(2.dp))
         SettingsActionRow(
             icon = Icons.Filled.Add,
             title = "添加桌面小组件",
-            subtitle = "2×2 卡片，长按桌面可调整大小",
+            subtitle = "2×2 固定尺寸；文字、文本框、图表均可调",
             onClick = onAddWidget,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "所有 DeepSeek 小组件共用同一套外观设置。长按桌面上的小组件可以重新打开外观配置。",
+            text = "所有 DeepSeek 小组件共用同一套外观设置，可在“设置 → 小组件外观”中统一修改；小组件固定为 2×2。",
             style = MaterialTheme.typography.labelSmall,
             color = AppColors.Muted,
             lineHeight = 17.sp,
@@ -657,7 +657,7 @@ private fun PrivacyCard() {
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "版本 1.0.0 · 个人自用侧载版",
+            text = "版本 1.3.0 · 个人自用侧载版",
             style = MaterialTheme.typography.labelSmall,
             color = AppColors.Muted,
         )

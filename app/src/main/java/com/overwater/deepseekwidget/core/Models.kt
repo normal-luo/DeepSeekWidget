@@ -76,4 +76,5 @@ data class UsageSummary(
     val monthCost: BigDecimal,
     val daily: List<DailyUsage>,
     val models: List<ModelUsage>,
+    val monthDaily: List<DailyUsage> = emptyList(),
 )

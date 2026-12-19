@@ -19,6 +19,7 @@ data class UsageWindow(
     val todayEndSec: Long,
     val todayKey: String,
     val last7Keys: List<String>,
+    val monthKeys: List<String>,
 )
 
 /**
@@ -37,6 +38,12 @@ fun buildUsageWindow(nowMillis: Long, zone: ZoneId = ZoneId.of("Asia/Shanghai"),
     fun startOfDay(date: LocalDate): Long = date.atStartOfDay(zone).toEpochSecond()
     val offset = zone.rules.getOffset(instant).totalSeconds
     val keys = (0 until requestedDays).map { today.minusDays((requestedDays - 1 - it).toLong()).toString() }
+    val monthKeys = ArrayList<String>()
+    var cursor = monthStartDate
+    while (!cursor.isAfter(today)) {
+        monthKeys.add(cursor.toString())
+        cursor = cursor.plusDays(1)
+    }
     return UsageWindow(
         startSec = startOfDay(startDate),
         endSec = startOfDay(nextMonthStart),
@@ -47,6 +54,7 @@ fun buildUsageWindow(nowMillis: Long, zone: ZoneId = ZoneId.of("Asia/Shanghai"),
         todayEndSec = startOfDay(today.plusDays(1)),
         todayKey = today.toString(),
         last7Keys = keys,
+        monthKeys = monthKeys,
     )
 }
 
@@ -187,6 +195,9 @@ fun aggregateUsage(
     val daily = window.last7Keys.map { key ->
         DailyUsage(key, dailyTokens[key] ?: 0L, dailyCost[key] ?: BigDecimal.ZERO)
     }
+    val monthDaily = window.monthKeys.map { key ->
+        DailyUsage(key, dailyTokens[key] ?: 0L, dailyCost[key] ?: BigDecimal.ZERO)
+    }
     val models = monthModelTokens.keys.map { model ->
         ModelUsage(
             model = model,
@@ -196,5 +207,5 @@ fun aggregateUsage(
         )
     }.sortedWith(compareByDescending<ModelUsage> { it.tokens }.thenBy { it.model })
 
-    return UsageSummary(todayTokens, monthTokens, todayCost, monthCost, daily, models)
+    return UsageSummary(todayTokens, monthTokens, todayCost, monthCost, daily, models, monthDaily)
 }

@@ -83,23 +83,42 @@ def blue_widget_card():
     """512x512 preview of the default 2x2 widget (must mirror the in-app renderer)."""
     s = 512
     base = vertical_gradient((s, s), [
-        (0.0, (0x66, 0x80, 0xFF)),
+        (0.0, (0x62, 0x7D, 0xFE)),
         (0.45, (0x4D, 0x6B, 0xFE)),
-        (1.0, (0x1E, 0x2E, 0x86)),
+        (1.0, (0x25, 0x35, 0x89)),
     ]).convert("RGBA")
     overlay = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
 
-    # Dot grid, tech texture.
-    for y in range(28, s, 42):
-        for x in range(28, s, 42):
-            od.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(255, 255, 255, 24))
+    # Mirrors WidgetRenderer: all geometry derives from a 140-unit virtual square.
+    u = s / 140.0
+    spacing = 140.0 * 0.085 * u
+    dot_r = max(140.0 * 0.0062 * u, 0.6 * u)
+    dy = spacing * 0.55
+    while dy < s:
+        dx = spacing * 0.55
+        while dx < s:
+            od.ellipse((dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r), fill=(255, 255, 255, 24))
+            dx += spacing
+        dy += spacing
 
-    # Light bloom in the lower-right corner behind the mascot.
+    # Mascot rect (same formula as mascotRectFor()).
+    mh = min(140.0 * 0.36, 140.0 * 0.55) * u
+    mw = mh * (144.0 / 176.0)
+    mx1 = s - s * 0.035
+    mb = s - s * 0.03
+    mx0 = mx1 - mw
+    my0 = mb - mh
+    mcx, mcy = (mx0 + mx1) / 2.0, (my0 + mb) / 2.0
+    glow_r = 140.0 * 0.55 * u
+
+    # Radial glow centred on the mascot: mix(base, white, .55) with alpha 95 -> 0.
     glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((s - 270, s - 270, s + 170, s + 170), fill=(130, 155, 255, 130))
-    glow = glow.filter(ImageFilter.GaussianBlur(58))
+    grad = Image.radial_gradient("L").resize((int(glow_r * 2), int(glow_r * 2)))
+    grad = grad.point(lambda v: int(95 * (255 - v) / 255))
+    disc = Image.new("RGBA", grad.size, (175, 188, 254, 0))
+    disc.putalpha(grad)
+    glow.alpha_composite(disc, (int(mcx - glow_r), int(mcy - glow_r)))
     overlay = Image.alpha_composite(overlay, glow)
     od = ImageDraw.Draw(overlay)
 
@@ -114,51 +133,83 @@ def blue_widget_card():
         return Image.alpha_composite(overlay.copy(), layer)
 
     card = Image.alpha_composite(base, overlay)
-    for cx, cy, r, a in ((430, 300, 11, 190), (452, 330, 6, 150), (360, 320, 7, 140)):
+    sp1 = 140.0 * 0.034 * u
+    sp2 = 140.0 * 0.019 * u
+    sparkles = (
+        (mx0 + mw * 0.02, my0 - mh * 0.05, sp1, 85),
+        (mx0 + mw * 0.62, my0 - mh * 0.18, sp2, 85),
+    )
+    for cx, cy, r, a in sparkles:
         layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
         ImageDraw.Draw(layer).polygon(
             [(cx, cy - r), (cx + r * 0.26, cy - r * 0.26), (cx + r, cy),
              (cx + r * 0.26, cy + r * 0.26), (cx, cy + r),
              (cx - r * 0.26, cy + r * 0.26), (cx - r, cy),
              (cx - r * 0.26, cy - r * 0.26)], fill=(255, 255, 255, a))
+        layer = layer.filter(ImageFilter.GaussianBlur(0.4))
         card = Image.alpha_composite(card, layer)
 
     # Mascot bottom-right, preserving aspect ratio, nearest-neighbour pixels.
     mascot = Image.open(NODPI / "mascot_happy.png").convert("RGBA")
-    mh = 176
-    mw = round(mh * mascot.width / mascot.height)
-    mascot = mascot.resize((mw, mh), Image.Resampling.NEAREST)
-    card.alpha_composite(mascot, (s - mw - 16, s - mh - 12))
+    mascot_px = mascot.resize((max(1, round(mw)), max(1, round(mh))), Image.Resampling.NEAREST)
+    card.alpha_composite(mascot_px, (round(mx0), round(my0)))
 
-    d = ImageDraw.Draw(card)
-    pad = 30
-    d.text((pad, 28), "DeepSeek · 余额", font=font(21, True), fill=(226, 234, 255, 245))
-    d.text((pad, 60), "¥ 12.34", font=font(76, True), fill=(255, 255, 255, 255))
-    d.text((pad, 168), "今日 1.2万 tokens · ¥1.20", font=font(21, False), fill=(226, 234, 255, 235))
-    d.text((pad, 198), "本月 8.6万 tokens · ¥7.80", font=font(21, False), fill=(226, 234, 255, 235))
-    d.text((pad, 456), "刚刚更新", font=font(18, False), fill=(226, 234, 255, 200))
+    # Text, matching WidgetRenderer's virtual-dp layout and palette.
+    text_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    shadow_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    td = ImageDraw.Draw(text_layer)
+    sd = ImageDraw.Draw(shadow_layer)
+    left = 12.0 * u
+    items = [
+        (9.0, 9.0, "DeepSeek · 余额", True, (247, 250, 255, 217)),
+        (24.0, 29.0, "¥ 12.34", True, (247, 250, 255, 255)),
+        (62.0, 10.0, "今日 1.2万 tokens · ¥1.20", False, (247, 250, 255, 217)),
+        (76.0, 10.0, "本月 8.6万 tokens · ¥7.80", False, (247, 250, 255, 217)),
+        (140.0 - 7.0 - 10.8, 9.0, "刚刚更新", False, (247, 250, 255, 179)),
+    ]
+    for top_dp, size_sp, text, bold, fill in items:
+        fnt = font(max(1, round(size_sp * u)), bold)
+        x = left
+        y = top_dp * u
+        sd.text((x, y + 0.8 * u), text, font=fnt, fill=(0, 0, 0, 85))
+        td.text((x, y), text, font=fnt, fill=fill)
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(1.6 * u * 0.5))
+    card = Image.alpha_composite(card, shadow_layer)
+    card = Image.alpha_composite(card, text_layer)
 
     # Refresh button, placed just left of the mascot (widget reserves that space).
-    rx = s - mw - 16 - 14 - 42
+    footer_reserve = mh * (144.0 / 176.0) + 140.0 * 0.03 * u
+    cx = s - (10.0 + footer_reserve / u + 13.0) * u
+    cy = s - (7.0 + 13.0) * u
+    r = 13.0 * u
     layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
-    ld.ellipse((rx, s - 74, rx + 42, s - 32), fill=(255, 255, 255, 46))
-    cx, cy, rr = rx + 21, s - 53, 10
-    ld.arc((cx - rr, cy - rr, cx + rr, cy + rr), start=-55, end=225, fill=(255, 255, 255, 235), width=3)
+    ld.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255, 46))
+    rr = r * 0.42
+    arc_w = max(1, round(1.9 * u))
+    ld.arc((cx - rr, cy - rr, cx + rr, cy + rr), start=-55, end=195, fill=(247, 250, 255, 217), width=arc_w)
     import math
-    ex, ey = cx + rr * math.cos(math.radians(225)), cy + rr * math.sin(math.radians(225))
-    dx, dy = -math.sin(math.radians(225)), math.cos(math.radians(225))
-    px, py = -dy, dx
-    ld.polygon([(ex + dx * 5, ey + dy * 5), (ex + px * 5, ey + py * 5), (ex - px * 5, ey - py * 5)],
-               fill=(255, 255, 255, 235))
+    end_deg = -55.0 + 250.0
+    ex = cx + rr * math.cos(math.radians(end_deg))
+    ey = cy + rr * math.sin(math.radians(end_deg))
+    tx, ty = -math.sin(math.radians(end_deg)), math.cos(math.radians(end_deg))
+    rx_, ry_ = math.cos(math.radians(end_deg)), math.sin(math.radians(end_deg))
+    head_len, head_half = 2.4 * u, 2.1 * u
+    ld.polygon([
+        (ex + tx * 1.2 * u, ey + ty * 1.2 * u),
+        (ex - tx * head_len + rx_ * head_half, ey - ty * head_len + ry_ * head_half),
+        (ex - tx * head_len - rx_ * head_half, ey - ty * head_len - ry_ * head_half),
+    ], fill=(247, 250, 255, 217))
     card = Image.alpha_composite(card, layer)
     d = ImageDraw.Draw(card)
 
-    # Subtle inner border.
-    d.rounded_rectangle((1, 1, s - 2, s - 2), radius=58, outline=(255, 255, 255, 64), width=2)
+    # Subtle inner border (1 virtual dp, white alpha 42).
+    radius = 22.0 * u
+    inset = 0.5 * u
+    d.rounded_rectangle((inset, inset, s - inset, s - inset), radius=radius, outline=(255, 255, 255, 42), width=max(1, round(u)))
 
     out = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    out.paste(card, (0, 0), rounded_mask(s, 58))
+    out.paste(card, (0, 0), rounded_mask(s, round(radius)))
     path = NODPI / "widget_preview.png"
     out.save(path)
     print("preview", path, out.size)

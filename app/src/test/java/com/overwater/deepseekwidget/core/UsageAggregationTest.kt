@@ -49,6 +49,7 @@ class UsageAggregationTest {
         assertEquals(sec("2026-12-19T00:00:00+08:00"), window.todayEndSec)
         assertEquals("2026-12-18", window.todayKey)
         assertEquals(listOf("2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"), window.last7Keys)
+        assertEquals((1..18).map { "2026-12-%02d".format(it) }, window.monthKeys)
         assertEquals(28800, window.tzOffsetSeconds)
     }
 
@@ -130,6 +131,17 @@ class UsageAggregationTest {
         assertEquals(0, BigDecimal("0.34").compareTo(byDate.getValue("2026-12-15").cost))
         assertEquals(0, BigDecimal("0.12").compareTo(byDate.getValue("2026-12-18").cost))
         assertEquals(0, BigDecimal.ZERO.compareTo(byDate.getValue("2026-12-12").cost))
+
+        assertEquals(18, summary.monthDaily.size)
+        assertEquals("2026-12-01", summary.monthDaily.first().date)
+        assertEquals("2026-12-18", summary.monthDaily.last().date)
+        val monthByDate = summary.monthDaily.associateBy { it.date }
+        assertEquals(1010L, monthByDate.getValue("2026-12-01").tokens)
+        assertEquals(0, BigDecimal("1.24").compareTo(monthByDate.getValue("2026-12-01").cost))
+        assertEquals(175L, monthByDate.getValue("2026-12-15").tokens)
+        assertEquals(350L, monthByDate.getValue("2026-12-18").tokens)
+        assertEquals(0L, monthByDate.getValue("2026-12-12").tokens)
+        assertEquals(0, BigDecimal.ZERO.compareTo(monthByDate.getValue("2026-12-12").cost))
 
         assertEquals(2, summary.models.size)
         assertEquals("deepseek-reasoner", summary.models[0].model)
@@ -214,6 +226,9 @@ class UsageAggregationTest {
         assertEquals(100L, summary.daily.first { it.date == "2026-11-29" }.tokens)
         assertEquals(40L, summary.daily.first { it.date == "2026-12-02" }.tokens)
         assertEquals(40L, summary.models.single().tokens)
+        assertEquals((1..3).map { "2026-12-%02d".format(it) }, summary.monthDaily.map { it.date })
+        assertEquals(0L, summary.monthDaily.first().tokens)
+        assertEquals(40L, summary.monthDaily.first { it.date == "2026-12-02" }.tokens)
     }
 
     @Test
@@ -256,6 +271,8 @@ class UsageAggregationTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(summary.monthCost))
         assertEquals(7, summary.daily.size)
         assertTrue(summary.daily.all { it.tokens == 0L && it.cost.compareTo(BigDecimal.ZERO) == 0 })
+        assertEquals(18, summary.monthDaily.size)
+        assertTrue(summary.monthDaily.all { it.tokens == 0L && it.cost.compareTo(BigDecimal.ZERO) == 0 })
         assertTrue(summary.models.isEmpty())
     }
 }

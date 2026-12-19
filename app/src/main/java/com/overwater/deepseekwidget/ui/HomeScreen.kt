@@ -1,6 +1,5 @@
 package com.overwater.deepseekwidget.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,24 +27,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.overwater.deepseekwidget.core.Appearance
 import com.overwater.deepseekwidget.core.BalanceSource
 import com.overwater.deepseekwidget.core.DailyUsage
-import com.overwater.deepseekwidget.core.MascotMood
 import com.overwater.deepseekwidget.core.ModelUsage
 import com.overwater.deepseekwidget.core.RefreshErrorKind
 import com.overwater.deepseekwidget.core.formatDateTime
@@ -54,6 +50,7 @@ import com.overwater.deepseekwidget.core.formatMoney
 import com.overwater.deepseekwidget.core.formatMonthDay
 import com.overwater.deepseekwidget.core.formatRelativeTime
 import com.overwater.deepseekwidget.core.formatTokens
+import com.overwater.deepseekwidget.core.resolveTextPalette
 import java.math.BigDecimal
 
 @Composable
@@ -63,6 +60,8 @@ fun HomeScreen(
     onConnect: () -> Unit,
     onSettings: () -> Unit,
     onAppearance: () -> Unit,
+    onCustomizeHome: () -> Unit,
+    onCustomizeWidget: () -> Unit,
 ) {
     val snapshot = state.snapshot
     LazyColumn(
@@ -84,6 +83,27 @@ fun HomeScreen(
             item { StatusBanner(state, onConnect, onRefresh, onSettings) }
         }
         item { BalanceHeroCard(state) }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onCustomizeHome,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Text("自定义主页卡片", fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = onCustomizeWidget,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Text("自定义小组件", fontSize = 13.sp)
+                }
+            }
+        }
         if (!state.hasAnyCredential) {
             item { EmptyConnectCard(onConnect) }
         } else {
@@ -189,20 +209,24 @@ private fun BalanceHeroCard(state: UiState) {
     val threshold = state.lowBalanceThreshold
     val balance = snapshot.balance
     val showLow = balance != null && threshold > BigDecimal.ZERO && balance < threshold
+    val palette = resolveTextPalette(Appearance(bgColorArgb = state.homeCardStyle.bgColorArgb))
+    val primary = Color(palette.primary)
+    val secondary = Color(palette.secondary)
+    val tertiary = Color(palette.tertiary)
     val tagText: String?
     val tagBg: Color
     val tagFg: Color
     when {
-        !state.hasAnyCredential -> { tagText = null; tagBg = Color.Transparent; tagFg = AppColors.Ice }
+        !state.hasAnyCredential -> { tagText = null; tagBg = Color.Transparent; tagFg = primary }
         snapshot.needsRelogin -> { tagText = "需重新登录"; tagBg = AppColors.Coral; tagFg = AppColors.Ink }
         showLow -> { tagText = "余额偏低"; tagBg = AppColors.Amber; tagFg = AppColors.Ink }
         snapshot.balanceSource == BalanceSource.OFFICIAL -> {
-            tagText = "官方余额"; tagBg = Color.White.copy(alpha = 0.18f); tagFg = AppColors.Ice
+            tagText = "官方余额"; tagBg = primary.copy(alpha = 0.18f); tagFg = primary
         }
         snapshot.balanceSource == BalanceSource.PLATFORM -> {
-            tagText = "平台摘要"; tagBg = Color.White.copy(alpha = 0.18f); tagFg = AppColors.Ice
+            tagText = "平台摘要"; tagBg = primary.copy(alpha = 0.18f); tagFg = primary
         }
-        else -> { tagText = null; tagBg = Color.Transparent; tagFg = AppColors.Ice }
+        else -> { tagText = null; tagBg = Color.Transparent; tagFg = primary }
     }
 
     val balanceText = if (balance != null && state.hasAnyCredential) {
@@ -227,24 +251,18 @@ private fun BalanceHeroCard(state: UiState) {
         modifier = Modifier
             .fillMaxWidth()
             .height(204.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(HeroGradient()),
+            .clip(RoundedCornerShape(28.dp)),
     ) {
-        Image(
-            painter = painterResource(mascotRes(MascotMood.HAPPY)),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(190.dp)
-                .offset(x = 26.dp, y = 24.dp)
-                .alpha(0.88f),
-            contentScale = ContentScale.Fit,
+        HomeCardBackground(
+            style = state.homeCardStyle,
+            imageVersion = state.homeImageVersion,
+            modifier = Modifier.matchParentSize(),
         )
         Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "DeepSeek 余额",
-                    color = AppColors.Ice.copy(alpha = 0.82f),
+                    color = primary.copy(alpha = 0.82f),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
@@ -253,7 +271,7 @@ private fun BalanceHeroCard(state: UiState) {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = balanceText,
-                color = AppColors.Ice,
+                color = primary,
                 fontSize = 36.sp,
                 lineHeight = 40.sp,
                 fontWeight = FontWeight.Bold,
@@ -264,7 +282,7 @@ private fun BalanceHeroCard(state: UiState) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subText,
-                    color = AppColors.Ice.copy(alpha = 0.78f),
+                    color = secondary,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -273,7 +291,7 @@ private fun BalanceHeroCard(state: UiState) {
             Spacer(Modifier.weight(1f))
             Text(
                 text = updatedText,
-                color = AppColors.Ice.copy(alpha = 0.72f),
+                color = tertiary,
                 fontSize = 11.sp,
                 maxLines = 1,
             )
